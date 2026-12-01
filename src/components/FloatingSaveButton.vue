@@ -123,23 +123,23 @@ export default {
     font-size: 14px;
 }
 
-/* 淡入上移动画 */
+/* 进出场位移独立于按压反馈，透明度优先于保存中状态。 */
 .fade-up-enter-active {
-    transition: all 0.3s ease-out;
+    transition: opacity 0.3s ease-out, translate 0.3s ease-out;
 }
 
 .fade-up-leave-active {
-    transition: all 0.2s ease-in;
+    transition: opacity 0.2s ease-in, translate 0.2s ease-in;
 }
 
-.fade-up-enter-from {
+.floating-save-btn.fade-up-enter-from {
     opacity: 0;
-    transform: translateY(20px);
+    translate: 0 20px;
 }
 
-.fade-up-leave-to {
+.floating-save-btn.fade-up-leave-to {
     opacity: 0;
-    transform: translateY(10px);
+    translate: 0 10px;
 }
 
 /* 移动端适配 */
@@ -160,7 +160,11 @@ export default {
     .floating-save-btn {
         right: 12px;
         bottom: 12px;
-        padding: 12px;
+        width: 44px;
+        height: 44px;
+        box-sizing: border-box;
+        justify-content: center;
+        padding: 0;
         border-radius: 50%;
     }
     

@@ -170,7 +170,6 @@
             :expire="uploadExpire"
             :expiryHint="expiryHint"
             class="upload"
-            data-entry="up"
         />
         <el-dialog :title="$t('settings.linkFormatTitle')" v-model="showUrlDialog" :width="dialogWidth" :show-close="false" class="settings-dialog settings-dialog-scope">
             <div class="dialog-section">
@@ -207,6 +206,16 @@
                     </el-tooltip>
                 </div>
                 <div class="section-content">
+                    <div v-if="userConfig?.urlPrefix" class="default-url-prefix">
+                        <span>{{ $t('settings.currentDefaultUrlPrefix') }}</span>
+                        <el-input
+                            :model-value="userConfig.urlPrefix"
+                            :title="userConfig.urlPrefix"
+                            :aria-label="$t('settings.currentDefaultUrlPrefix')"
+                            readonly
+                            size="small"
+                        />
+                    </div>
                     <div class="setting-item">
                         <span class="setting-label">{{ $t('settings.enableCustom') }}</span>
                         <el-switch v-model="useCustomUrl" active-value="true" inactive-value="false" />

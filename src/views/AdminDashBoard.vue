@@ -306,18 +306,7 @@
                 </template>
             </div>
             
-            <!-- 选区矩形覆盖层 -->
-            <div
-              v-if="isDragging"
-              class="drag-select-overlay"
-              :style="{
-                position: 'fixed',
-                left: selectionRect.left + 'px',
-                top: selectionRect.top + 'px',
-                width: selectionRect.width + 'px',
-                height: selectionRect.height + 'px'
-              }"
-            ></div>
+            <DragSelectionOverlay v-if="isDragging" :rect="selectionRect" />
 
             <div class="pagination-container">
                 <div class="pagination-center">
@@ -444,6 +433,16 @@
                                 <font-awesome-icon icon="question-circle" class="inline-help-icon"/>
                             </el-tooltip>
                         </div>
+                        <div v-if="userConfig?.urlPrefix" class="default-url-prefix">
+                            <span>{{ $t('settings.currentDefaultUrlPrefix') }}</span>
+                            <el-input
+                                :model-value="userConfig.urlPrefix"
+                                :title="userConfig.urlPrefix"
+                                :aria-label="$t('settings.currentDefaultUrlPrefix')"
+                                readonly
+                                size="small"
+                            />
+                        </div>
                         <div class="setting-item">
                             <span class="setting-label">{{ $t('settings.enableCustom') }}</span>
                             <el-switch v-model="useCustomUrl" active-value="true" inactive-value="false" />
@@ -512,6 +511,7 @@ import FolderCard from '@/components/dashboard/FolderCard.vue';
 import MoveFileDialog from '@/components/dashboard/MoveFileDialog.vue';
 import FileListItem from '@/components/dashboard/FileListItem.vue';
 import FileDetailDialog from '@/components/dashboard/FileDetailDialog.vue';
+import DragSelectionOverlay from '@/components/dashboard/DragSelectionOverlay.vue';
 import BatchActionBar from '@/components/dashboard/BatchActionBar.vue';
 import MobileActionSheet from '@/components/dashboard/MobileActionSheet.vue';
 import MobileDirectoryDrawer from '@/components/dashboard/MobileDirectoryDrawer.vue';
@@ -623,6 +623,7 @@ components: {
     FileListItem,
     FileDetailDialog,
     BatchActionBar,
+    DragSelectionOverlay,
     MobileActionSheet,
     MobileDirectoryDrawer,
     DashboardCheckbox,
@@ -759,6 +760,9 @@ computed: {
         // 如果当前页有文件被选中，则返回 true，否则返回 false
         return this.paginatedTableData.some(file => file.selected);
     },
+    selectedTableFiles() {
+        return this.tableData.filter(file => file.selected);
+    },
     rootUrl() {
         // 链接前缀，优先级：用户自定义 > urlPrefix > 默认
         return this.useCustomUrl === 'true' ? this.customUrlPrefix : this.userConfig?.urlPrefix || `${document.location.origin}/file/`
@@ -794,16 +798,14 @@ watch: {
         },
         immediate: true
     },
-    tableData: {
-        handler(newData) {
-            // selectedFiles 增加 newData中新选中，不包含在 selectedFiles 中的文件
-            this.selectedFiles = this.selectedFiles.concat(newData.filter(file => file.selected && !this.selectedFiles.includes(file)));
-            // selectedFiles 删掉 newData 中已取消选中的文件
-            this.selectedFiles = this.selectedFiles.filter(file => file.selected);
-            // selectedFiles 删掉 tableData 中已删除的文件
-            this.selectedFiles = this.selectedFiles.filter(file => newData.includes(file));
-        },
-        deep: true
+    selectedTableFiles(newSelection) {
+        // 只跟踪选择和列表成员变化，避免每次勾选都遍历元数据与预览数组。
+        // 保留已有选择的顺序，让跨页批量操作仍按原来的选择顺序执行。
+        const selectedSet = new Set(newSelection);
+        const previousSelection = new Set(this.selectedFiles);
+        const retainedSelection = this.selectedFiles.filter(file => selectedSet.has(file));
+        const addedSelection = newSelection.filter(file => !previousSelection.has(file));
+        this.selectedFiles = retainedSelection.concat(addedSelection);
     },
     defaultUrlFormat(newFormat) {
         localStorage.setItem('defaultUrlFormat', newFormat);
@@ -2338,7 +2340,7 @@ beforeUnmount() {
     border-radius: 5px;
     background: color-mix(in srgb, var(--primary-color) 12%, transparent);
     transform: translateX(0);
-    transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: transform var(--highlight-transition);
     pointer-events: none;
 }
 
@@ -2360,7 +2362,7 @@ beforeUnmount() {
     color: var(--el-text-color-secondary);
     background: transparent;
     cursor: pointer;
-    transition: color 0.16s ease;
+    transition: color var(--highlight-transition);
 }
 
 .breadcrumb-view-button:hover {
@@ -2692,7 +2694,6 @@ beforeUnmount() {
     flex-direction: column;
     padding: 20px 60px;
     min-height: calc(100vh - 80px);
-    transition: padding-bottom 0.24s ease;
 }
 
 .main-container.has-batch-toolbar {
@@ -2725,37 +2726,62 @@ beforeUnmount() {
     cursor: crosshair;
 }
 
-.content.is-drag-selecting :deep(.img-card:hover) {
-    transform: none;
+/* 框选期间由容器接收指针，经过文件时不会触发悬停按钮或视频预览。 */
+.content.is-drag-selecting :deep(.img-card),
+.list-view.is-drag-selecting :deep(.list-item) {
+    pointer-events: none;
 }
 
-.content.is-drag-selecting :deep(.img-card:hover .image-preview),
-.content.is-drag-selecting :deep(.img-card:hover .video-preview),
-.content.is-drag-selecting :deep(.img-card:hover .file-icon),
-.content.is-drag-selecting :deep(.img-card:hover .folder-icon-svg) {
-    transform: none;
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .content :deep(.img-card) {
+        transition: border-color 0.2s ease;
+    }
 }
 
-.content.is-drag-selecting :deep(.image-preview:hover) {
-    opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+    .content :deep(.img-card:hover) {
+        border-color: var(--glass-border-hover);
+    }
 }
 
-.content.is-drag-selecting :deep(.action-btn:hover) {
-    transform: none;
-    background: rgba(255, 255, 255, 0.15);
+.content :deep(.img-card .el-checkbox),
+.list-view :deep(.list-col-checkbox .el-checkbox) {
+    --el-checkbox-input-width: 16px;
+    --el-checkbox-input-height: 16px;
 }
 
-.list-view.is-drag-selecting :deep(.list-item:hover) {
-    background: transparent;
+.content :deep(.img-card .el-checkbox) {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 10;
+    width: 36px;
+    height: 36px;
+    margin: 0;
+    justify-content: center;
 }
 
-.list-view.is-drag-selecting :deep(.list-action-btn:hover) {
-    color: var(--el-text-color-regular);
-    background: var(--el-fill-color);
+@media (max-width: 768px) {
+    .content :deep(.img-card .el-checkbox),
+    .list-view :deep(.list-col-checkbox .el-checkbox) {
+        --el-checkbox-input-width: 14px;
+        --el-checkbox-input-height: 14px;
+    }
+
+    .content :deep(.img-card .el-checkbox) {
+        width: 32px;
+        height: 32px;
+    }
 }
 
-.list-view.is-drag-selecting :deep(.list-action-danger:hover) {
-    background: var(--el-fill-color);
+.content :deep(.el-checkbox__inner),
+.list-view :deep(.el-checkbox__inner) {
+    transition: background-color var(--highlight-transition), border-color var(--highlight-transition);
+}
+
+.content :deep(.el-checkbox__inner::after),
+.list-view :deep(.el-checkbox__inner::after) {
+    transition: transform var(--highlight-transition);
 }
 
 /* 空状态样式 */
@@ -2843,11 +2869,6 @@ beforeUnmount() {
 .list-col-checkbox {
     justify-content: center;
     min-width: 40px;
-}
-
-.list-col-checkbox :deep(.el-checkbox) {
-    --el-checkbox-input-width: 16px;
-    --el-checkbox-input-height: 16px;
 }
 
 /* 移动端列表视图 */
@@ -2988,17 +3009,6 @@ beforeUnmount() {
         box-sizing: border-box;
     }
 }
-
-/* 框选选区矩形覆盖层 */
-.drag-select-overlay {
-    position: fixed;
-    background: rgba(24, 144, 255, 0.1);
-    border: 1px solid rgba(24, 144, 255, 0.6);
-    pointer-events: none;
-    z-index: 9999;
-    border-radius: 2px;
-}
-
 
 .sort-dropdown-menu {
     min-width: 205px;
